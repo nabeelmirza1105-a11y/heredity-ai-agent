@@ -133,31 +133,86 @@ def joint_probability(people, one_gene, two_genes, have_trait):
     Compute and return a joint probability.
 
     The probability returned should be the probability that
-        * everyone in set `one_gene` has one copy of the gene, and
-        * everyone in set `two_genes` has two copies of the gene, and
-        * everyone not in `one_gene` or `two_gene` does not have the gene, and
-        * everyone in set `have_trait` has the trait, and
-        * everyone not in set` have_trait` does not have the trait.
+    * everyone in `one_gene` has one copy of the gene, and
+    * everyone in `two_genes` has two copies of the gene, and
+    * everyone not in `one_gene` or `two_genes` has no copies, and
+    * everyone in `have_trait` has the trait, and
+    * everyone not in `have_trait` does not have the trait.
     """
-    raise NotImplementedError
+    def copies(name):
+        if name in two_genes:
+            return 2
+        elif name in one_gene:
+            return 1
+        return 0
+
+    def p_pass(parent):
+        n = copies(parent)
+        if n == 2:
+            return 1 - PROBS["mutation"]
+        elif n == 1:
+            return 0.5
+        return PROBS["mutation"]
+
+    joint = 1.0
+
+    for name in people:
+        person = people[name]
+        num = copies(name)
+
+        # Probability of this person's number of gene copies.
+        mother = person["mother"]
+        father = person["father"]
+        if not mother and not father:
+            p_gene = PROBS["gene"][num]
+        else:
+            from_mother = p_pass(mother)
+            from_father = p_pass(father)
+            if num == 0:
+                p_gene = (1 - from_mother) * (1 - from_father)
+            elif num == 1:
+                p_gene = (
+                    from_mother * (1 - from_father)
+                    + (1 - from_mother) * from_father
+                )
+            else:
+                p_gene = from_mother * from_father
+
+        # Probability of this person's trait.
+        has_trait = name in have_trait
+        p_trait = PROBS["trait"][num][has_trait]
+
+        joint *= p_gene * p_trait
+
+    return joint
 
 
 def update(probabilities, one_gene, two_genes, have_trait, p):
-    """
-    Add to `probabilities` a new joint probability `p`.
-    Each person should have their "gene" and "trait" distributions updated.
-    Which value for each distribution is updated depends on whether
-    the person is in `have_gene` and `have_trait`, respectively.
-    """
-    raise NotImplementedError
+    """Add to `probabilities` a new joint probability `p`."""
+    for name in probabilities:
+        # Update gene distribution.
+        if name in two_genes:
+            probabilities[name]["gene"][2] += p
+        elif name in one_gene:
+            probabilities[name]["gene"][1] += p
+        else:
+            probabilities[name]["gene"][0] += p
+
+        # Update trait distribution.
+        if name in have_trait:
+            probabilities[name]["trait"][True] += p
+        else:
+            probabilities[name]["trait"][False] += p
 
 
 def normalize(probabilities):
-    """
-    Update `probabilities` such that each probability distribution
-    is normalized (i.e., sums to 1, with relative proportions the same).
-    """
-    raise NotImplementedError
+    """Normalize each probability distribution so it sums to 1."""
+    for name in probabilities:
+        for kind in ("gene", "trait"):
+            total = sum(probabilities[name][kind].values())
+            if total != 0:
+                for value in probabilities[name][kind]:
+                    probabilities[name][kind][value] /= total
 
 
 if __name__ == "__main__":
